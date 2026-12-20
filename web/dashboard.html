@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>qwen-4-go · dashboard</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #08090d; color: #e6e8ef; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  header { padding: 18px 24px; border-bottom: 1px solid #1c1f2a; display: flex; gap: 16px; align-items: baseline; }
+  h1 { margin: 0; font-size: 16px; letter-spacing: .02em; }
+  .sub { color: #7d8496; font-size: 12px; }
+  main { padding: 20px 24px; display: grid; gap: 18px; max-width: 1180px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .card { background: #0f1218; border: 1px solid #1c1f2a; border-radius: 10px; padding: 14px 16px; }
+  .k { color: #7d8496; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+  .v { font-size: 22px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .t { color: #7d8496; font-size: 12px; margin-top: 2px; }
+  .ok { color: #57d38c; }
+  .warn { color: #e6b450; }
+  .bad { color: #ef6b6b; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #171a23; font-size: 12.5px; }
+  th { color: #7d8496; font-weight: 500; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid #2a2f3d; font-size: 11px; }
+  .pill.ok { border-color: #245c3f; background: #10301f; }
+  .pill.bad { border-color: #5c2424; background: #301010; }
+  button { background: #1a1f2b; color: #e6e8ef; border: 1px solid #2a2f3d; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button:hover { background: #232a38; }
+  code { color: #9fb0d0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>qwen-4-go</h1>
+  <span class="sub">measurement dashboard · WebGPU mount</span>
+  <span style="flex:1"></span>
+  <button id="refresh">Refresh</button>
+</header>
+<main>
+  <section class="grid" id="targets"></section>
+  <section class="card">
+    <div class="k">Runs</div>
+    <div id="runs"></div>
+  </section>
+  <section class="card">
+    <div class="k">Model ladder</div>
+    <div id="ladder"></div>
+  </section>
+</main>
+<script>
+// Targets the project is chasing (from the brief).
+const TARGETS = {
+  rpm:   { label: "RPM",           min: 30,  max: 60,  peak: 80 },
+  tps:   { label: "tok/s",         min: 200, max: 300, peak: 350 },
+  conc:  { label: "Concurrent",    min: 2,   max: 3 },
+  io:    { label: "I/O 128k",      min: 128, max: 128 },
+  ctx:   { label: "Context (tok)", min: 1048576, max: 1048576 },
+};
+
+function fmt(n, d = 1) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "—";
+  return Number(n).toFixed(d);
+}
+
+function pill(ok, text) {
+  return '<span class="pill ' + (ok ? "ok" : "bad") + '">' + text + "</span>";
+}
+
+async function load() {
+  let rows = [];
+  try {
+    const r = await fetch("/api/telemetry");
+    const j = await r.json();
+    rows = j.rows || [];
+  } catch { /* offline */ }
+
+  const tps = rows.map(r => r?.timings?.tokens_per_second).filter(v => typeof v === "number" && v > 0);
+  const ttft = rows.map(r => r?.timings?.ttft_ms).filter(v => typeof v === "number" && v > 0);
+  const tokens = rows.map(r => r?.usage?.completion_tokens).filter(v => typeof v === "number");
+  const avgTps = tps.length ? tps.reduce((a, b) => a + b, 0) / tps.length : null;
+  const maxTps = tps.length ? Math.max(...tps) : null;
+  const avgTtft = ttft.length ? ttft.reduce((a, b) => a + b, 0) / ttft.length : null;
+
+  const cards = [
+    { k: "Runs recorded", v: rows.length, t: "generations measured" },
+    { k: "tok/s avg", v: fmt(avgTps), t: "target 200–300, peak 350", ok: avgTps !== null ? avgTps >= 200 : null },
+    { k: "tok/s peak", v: fmt(maxTps), t: "best single run", ok: maxTps !== null ? maxTps >= 350 : null },
+    { k: "TTFT ms avg", v: fmt(avgTtft, 0), t: "time to first token" },
+    { k: "Tokens out", v: tokens.length ? tokens.reduce((a, b) => a + b, 0) : 0, t: "completion tokens" },
+  ];
+
+  document.getElementById("targets").innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="k">${c.k}</div>
+      <div class="v ${c.ok === true ? "ok" : c.ok === false ? "warn" : ""}">${c.v}</div>
+      <div class="t">${c.t}</div>
+    </div>`).join("");
+
+  const recent = rows.slice(-25).reverse();
+  document.getElementById("runs").innerHTML = recent.length === 0
+    ? '<div class="t">No generations recorded yet. Load the model and send a prompt.</div>'
+    : `<table><thead><tr>
+        <th>time</th><th>quant</th><th>tok/s</th><th>ttft ms</th><th>out tok</th><th>finish</th>
+      </tr></thead><tbody>` + recent.map(r => `
+        <tr>
+          <td>${new Date(r.at || r.received_at).toLocaleTimeString()}</td>
+          <td>${r.quant || "—"}</td>
+          <td>${fmt(r?.timings?.tokens_per_second)}</td>
+          <td>${fmt(r?.timings?.ttft_ms, 0)}</td>
+          <td>${r?.usage?.completion_tokens ?? "—"}</td>
+          <td>${r.finish_reason || "—"}</td>
+        </tr>`).join("") + "</tbody></table>";
+
+  document.getElementById("ladder").innerHTML = `
+    <table><thead><tr><th>stage</th><th>quant</th><th>status</th></tr></thead><tbody>
+      <tr><td>1</td><td>UD-Q2_K_XL (~28 GB)</td><td>${pill(true, "in test")}</td></tr>
+      <tr><td>2</td><td>UD-Q3_K_XL / UD-Q4_K_XL</td><td>${pill(false, "queued")}</td></tr>
+      <tr><td>3</td><td>UD-Q5_K_XL / UD-Q6_K_XL</td><td>${pill(false, "queued")}</td></tr>
+      <tr><td>4</td><td>Q8_0 / BF16 (fp8 / fp16 class)</td><td>${pill(false, "queued")}</td></tr>
+    </tbody></table>`;
+}
+
+document.getElementById("refresh").onclick = load;
+// Live: the app dispatches qwen4go:usage; forward it to the server.
+window.addEventListener("qwen4go:usage", async (e) => {
+  try {
+    await fetch("/api/telemetry", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(e.detail) });
+  } catch { /* ignore */ }
+  load();
+});
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>

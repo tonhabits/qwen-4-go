@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1760" height="894.2" viewBox="-380 -315.6 1760 894.2" fill="none">
+  <title>Qwen 4</title>
+  <defs>
+    <path id="ink" transform="matrix(0.2687237 0 0 0.2687237 5.44488 220.58191)" d="M564 63 508 -7Q485 3 452.5 9.5Q420 16 382 16Q277 16 201 -32Q125 -80 84 -163.5Q43 -247 43 -354Q43 -460 82 -544Q121 -628 197 -677Q273 -726 382 -726Q492 -726 567.5 -677Q643 -628 682 -544Q721 -460 721 -354Q721 -256 687 -179.5Q653 -103 591 -53L684 63ZM3383 0V-139H3028V-252L3358 -710H3524V-259H3608V-139H3524V0ZM936 0 776 -535H917L1015 -159L1118 -535H1235L1339 -159L1437 -535H1578L1418 0H1279L1177 -347L1075 0ZM1895 12Q1814 12 1754.5 -22.5Q1695 -57 1662 -120Q1629 -183 1629 -268Q1629 -352 1662 -414.5Q1695 -477 1754 -512Q1813 -547 1893 -547Q1971 -547 2029.5 -512.5Q2088 -478 2119.5 -413.5Q2151 -349 2151 -259V-230H1773Q1777 -163 1810 -129.5Q1843 -96 1897 -96Q1938 -96 1965 -114Q1992 -132 2003 -166L2144 -157Q2122 -78 2056 -33Q1990 12 1895 12ZM2249 0V-535H2375L2377.899 -446.293Q2385.43 -465.202 2396 -480Q2421 -515 2457.5 -531Q2494 -547 2537 -547Q2596 -547 2636.5 -521.5Q2677 -496 2698 -450.5Q2719 -405 2719 -344V0H2580V-299Q2580 -343 2572 -373.5Q2564 -404 2545 -420Q2526 -436 2493 -436Q2444 -436 2416 -400.5Q2388 -365 2388 -299V0ZM382 -105Q397 -105 409 -106.5Q421 -108 431 -112L332 -235H452L508 -161Q541 -191 558 -238.5Q575 -286 575 -354Q575 -422 554.5 -479Q534 -536 491.5 -571Q449 -606 382 -606Q315 -606 272 -571Q229 -536 208.5 -479Q188 -422 188 -354Q188 -288 209 -231Q230 -174 273 -139.5Q316 -105 382 -105ZM3180 -259H3383V-532ZM1773 -319H2008Q2005 -381 1973.5 -411Q1942 -441 1893 -441Q1844 -441 1812 -409.5Q1780 -378 1773 -319Z"/>
+    <linearGradient id="edge" x1="0" y1="0" x2=".86" y2=".64" gradientTransform="scale(1)" gradientUnits="objectBoundingBox">
+      <stop stop-color="#aab8e3"/>
+      <stop offset=".22" stop-color="#f5f6ff"/>
+      <stop offset=".40" stop-color="#adbada"/>
+      <stop offset=".61" stop-color="#f5f8ff"/>
+      <stop offset=".78" stop-color="#b4c4fb"/>
+      <stop offset="1" stop-color="#d5dfff"/>
+    </linearGradient>
+    <radialGradient id="key" gradientUnits="userSpaceOnUse" cx="2398" cy="-390" r="900">
+      <stop stop-color="white"/><stop offset=".26" stop-color="#e4eaff" stop-opacity=".95"/><stop offset="1" stop-color="#bfcdf8" stop-opacity=".02"/>
+    </radialGradient>
+    <filter id="bloom" x="-30%" y="-60%" width="160%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.8"/></filter>
+    <filter id="scatter" x="-45%" y="-90%" width="190%" height="280%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.2"/></filter>
+  </defs>
+  <g opacity=".75" filter="url(#scatter)" stroke="#b6c5ff" stroke-width="14" stroke-linejoin="round">
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.012) translate(-641 -138)" opacity="0.121"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.024) translate(-641 -138)" opacity="0.111"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.036) translate(-641 -138)" opacity="0.102"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.048) translate(-641 -138)" opacity="0.093"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.060) translate(-641 -138)" opacity="0.084"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.072) translate(-641 -138)" opacity="0.074"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.084) translate(-641 -138)" opacity="0.065"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.096) translate(-641 -138)" opacity="0.056"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.108) translate(-641 -138)" opacity="0.046"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.120) translate(-641 -138)" opacity="0.037"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.132) translate(-641 -138)" opacity="0.028"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.144) translate(-641 -138)" opacity="0.019"/>
+      <use xlink:href="#ink" transform="translate(641 138) scale(1.156) translate(-641 -138)" opacity="0.009"/>
+  </g>
+  <use xlink:href="#ink" fill="#101322" fill-opacity=".27" stroke="#101322" stroke-width="14" stroke-opacity=".32"/>
+  <g filter="url(#bloom)">
+    <use xlink:href="#ink" stroke="#afc1ff" stroke-width="19" stroke-opacity=".43"/>
+    <use xlink:href="#ink" stroke="url(#key)" stroke-width="28" stroke-opacity=".53"/>
+  </g>
+  <use xlink:href="#ink" stroke="url(#edge)" stroke-width="7.2" stroke-linejoin="round"/>
+  <use xlink:href="#ink" stroke="url(#key)" stroke-width="4.0" stroke-linejoin="round"/>
+</svg>
