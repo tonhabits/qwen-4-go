@@ -3,3 +3,7 @@ data/
 *.log
 .DS_Store
 Thumbs.db
+
+# git credential helper can drop a store file here when HOME is unset
+*.git-credentials
+Userslenovo.git-credentials
