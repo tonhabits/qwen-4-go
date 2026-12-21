@@ -105,19 +105,21 @@ Anything claimed otherwise would be invented.
 
 ### Compute ceiling (measured 2026-12-21)
 
-`web/probe-gflops.html` runs a naive f32 matmul (1024³, 8 iterations) on the
-adapter and reports GFLOPS.
+`web/probe-gflops.html` runs f32 matmul (1024³, 8 iterations) on the adapter,
+naive and tiled (16×16 workgroup tiles), and reports GFLOPS.
 
-| adapter | GFLOPS (f32 naive) |
-|---|---|
-| Intel gen-9 (this laptop) | **5.35** |
+| kernel | ms | GFLOPS |
+|---|---|---|
+| naive 8×8 | 3498 | 4.91 |
+| tiled 16×16 | 2945 | **5.83** |
 
 Qwen4-35B-A3B activates ~3B params per token, so one token costs roughly
-2 × 3e9 = 6 GFLOP. At 5.35 GFLOPS the ceiling is **~0.89 tok/s**.
+2 × 3e9 = 6 GFLOP. At 5.83 GFLOPS the ceiling is **~0.97 tok/s**.
 
-The 200 tok/s target needs ~1200 GFLOPS — a **224×** gap on this adapter. The
-number is a naive-kernel lower bound (no tiling, no f16, no subgroup matrix);
-a tuned kernel would be faster, but not 200× faster on the same silicon.
+The 200 tok/s target needs ~1200 GFLOPS — a **~206×** gap on this adapter.
+Tiling only bought ~19% over naive, so the limit is the silicon, not the
+kernel shape. The runtime's real kernels (f16, subgroup matrix) would be
+faster where the adapter supports them; this one does not.
 
 ### VRAM ceiling (measured 2026-12-21)
 
