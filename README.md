@@ -32,7 +32,12 @@ The runtime's own device check **accepts** an adapter that lacks
 `shader-f16`, `subgroups`, `subgroup-size-control`,
 `chromium-experimental-subgroup-matrix` and `packed_4x8_integer_dot_product`.
 
-Tested on Intel gen-9 (the integrated GPU in the test laptop):
+Tested on **two** adapters, both reached weight streaming:
+
+| adapter | shader-f16 | subgroups | subgroup-matrix | dp4a | device check |
+|---|---|---|---|---|---|
+| Intel HD 530 (gen-9) | no | no | no | no | passed |
+| GTX 960M (Maxwell) | no | yes | no | no | passed |
 
 ```
 [init] Requesting WebGPU device
@@ -43,9 +48,12 @@ Tested on Intel gen-9 (the integrated GPU in the test laptop):
 [weights] Streaming weights 0%
 ```
 
-It reached weight streaming, so no adapter masking is needed for that class of
-GPU. Whether the fallback kernels are fast enough is a separate question and
-has not been measured.
+So no adapter masking is needed for either class of GPU. Whether the fallback
+kernels are fast enough is a separate question — see the compute ceiling below.
+
+Chrome exposes the discrete adapter only with `--force_high_performance_gpu`;
+the launcher passes it. Without the flag, both `powerPreference` values return
+the Intel iGPU.
 
 Note: `checkAvailability()` is not a reliable gate — it swallows errors and can
 report `{ok:true}` without touching the network. Use `from_pretrained` (as
