@@ -142,6 +142,26 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, model: !!model, mount: MOUNT, repo: REPO });
   }
 
+  if (url.pathname === "/v1/benchmark" && req.method === "POST") {
+    let raw = "";
+    for await (const c of req) raw += c;
+    let body = {};
+    try {
+      body = JSON.parse(raw || "{}");
+    } catch {
+      return json(res, 400, { error: "invalid json" });
+    }
+    try {
+      await loadModel();
+      const messages = body.messages || [{ role: "user", content: "hi" }];
+      const maxNew = Number(body.max_new_tokens || 16);
+      const r = await session.benchmarkMessages(messages, maxNew);
+      return json(res, 200, r);
+    } catch (e) {
+      return json(res, 500, { error: String(e && e.message || e) });
+    }
+  }
+
   if (url.pathname === "/v1/models") {
     return json(res, 200, {
       object: "list",
