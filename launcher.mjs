@@ -116,7 +116,13 @@ async function main() {
     } else {
       const child = spawn(
         browser,
-        ["--new-window", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist", target],
+        [
+          "--new-window",
+          "--enable-unsafe-webgpu",
+          "--ignore-gpu-blocklist",
+          "--force_high_performance_gpu",
+          target,
+        ],
         { stdio: "ignore", detached: true },
       );
       child.unref();

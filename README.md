@@ -108,18 +108,29 @@ Anything claimed otherwise would be invented.
 `web/probe-gflops.html` runs f32 matmul (1024³, 8 iterations) on the adapter,
 naive and tiled (16×16 workgroup tiles), and reports GFLOPS.
 
-| kernel | ms | GFLOPS |
-|---|---|---|
-| naive 8×8 | 3498 | 4.91 |
-| tiled 16×16 | 2945 | **5.83** |
+| adapter | kernel | ms | GFLOPS |
+|---|---|---|---|
+| Intel HD 530 (gen-9) | naive 8×8 | 3498 | 4.91 |
+| Intel HD 530 (gen-9) | tiled 16×16 | 2945 | **5.83** |
+| GTX 960M (Maxwell) | naive 8×8 | 622 | 27.64 |
+| GTX 960M (Maxwell) | tiled 16×16 | 224 | **76.83** |
+
+The discrete GPU is **13.2×** faster than the iGPU. Chrome only exposes it
+with `--force_high_performance_gpu` (the launcher now passes it).
 
 Qwen4-35B-A3B activates ~3B params per token, so one token costs roughly
-2 × 3e9 = 6 GFLOP. At 5.83 GFLOPS the ceiling is **~0.97 tok/s**.
+2 × 3e9 = 6 GFLOP.
 
-The 200 tok/s target needs ~1200 GFLOPS — a **~206×** gap on this adapter.
-Tiling only bought ~19% over naive, so the limit is the silicon, not the
-kernel shape. The runtime's real kernels (f16, subgroup matrix) would be
-faster where the adapter supports them; this one does not.
+| adapter | ceiling | gap to 200 tok/s |
+|---|---|---|
+| Intel gen-9 | ~0.97 tok/s | ~206× |
+| GTX 960M | ~12.8 tok/s | ~15.6× |
+
+The 200 tok/s target needs ~1200 GFLOPS. Neither adapter reaches it. Tiling
+bought ~19% on Intel and ~2.8× on Maxwell, so the limit is the silicon.
+The runtime's real kernels (f16, subgroup matrix) would be faster where the
+adapter supports them; neither adapter here has `shader-f16` or
+`subgroup-matrix` (Maxwell has `subgroups` + `subgroup-size-control`).
 
 ### VRAM ceiling (measured 2026-12-21)
 

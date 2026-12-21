@@ -1,0 +1,20 @@
+<!doctype html>
+<html><body><pre id="out">pending</pre><script>
+(async () => {
+  const out = document.getElementById('out');
+  try {
+    if (!navigator.gpu) { out.textContent = 'NO_NAVIGATOR_GPU'; return; }
+    const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!a) { out.textContent = 'NO_ADAPTER'; return; }
+    const i = a.info || {};
+    out.textContent = JSON.stringify({
+      vendor: i.vendor || null,
+      arch: i.architecture || null,
+      device: i.device || null,
+      desc: i.description || null,
+      fallback: i.isFallbackAdapter === true,
+      feats: [...a.features].sort(),
+    });
+  } catch (e) { out.textContent = 'ERR ' + e.message; }
+})();
+</script></body></html>
