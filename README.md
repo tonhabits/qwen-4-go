@@ -151,6 +151,63 @@ or a 12 GB cap is hit.
 - The smallest Qwen4 quant is 19.81 GB (UD-IQ1_S), so even the virtual ceiling
   is below the smallest model.
 
+### Architecture facts from the GGUF header (2026-12-21)
+
+`scripts/gguf-meta.mjs` reads the GGUF metadata through the mount (16 MB range,
+no download). Qwen4-35B-A3B is a **hybrid SSM + attention** model:
+
+| key | value |
+|---|---|
+| `block_count` | 41 |
+| `full_attention_interval` | 4 → ~11 full-attention layers, rest recurrent (SSM) |
+| `attention.head_count` / `head_count_kv` | 16 / 2 |
+| `attention.key_length` / `value_length` | 256 / 256 |
+| `expert_count` / `expert_used_count` | 256 / 8 |
+| `expert_feed_forward_length` | 512 |
+| `context_length` | 1,048,576 |
+| `ssm.inner_size` / `state_size` | 4096 / 128 |
+| `ple.head_vocab_sizes` | 16 heads, ~10M each |
+
+KV cache is f16 (no quantised KV option in the runtime) and is allocated at
+`maxLength` up front:
+
+| context | KV cache |
+|---|---|
+| 8,192 | 176 MB |
+| 32,768 | 704 MB |
+| 131,072 | 2.82 GB |
+| 1,048,576 | **22.0 GB** |
+
+### VRAM needed per quant (weights + KV)
+
+| quant | weights | @8k | @128k | @1M |
+|---|---|---|---|---|
+| UD-IQ1_S | 19.81 GB | 20.0 | 22.6 | 41.8 |
+| UD-Q2_K_XL | 25.78 GB | 26.0 | 28.6 | 47.8 |
+| UD-Q4_K_XL | 33.75 GB | 33.9 | 36.6 | 55.8 |
+| Q8_0 | 55.87 GB | 56.0 | 58.7 | 77.9 |
+| BF16 | 105.06 GB | 105.2 | 107.9 | 127.1 |
+
+What fits:
+
+- **RTX 4090 (24 GB)**: UD-IQ1_S only, at 8k.
+- **RTX 5090 (32 GB)**: UD-Q2_K_XL at 8k and 128k; not at 1M (47.8 GB).
+- **1M context** needs ~48 GB for Q2 — a 48 GB+ card or two cards.
+
+### Throughput projection by GPU
+
+Bytes per token for Q2: ~3B active × 0.74 B/param ≈ 2.2 GB.
+
+| GPU | bandwidth | tok/s (bandwidth bound) |
+|---|---|---|
+| GTX 960M (measured 19.5 GB/s) | 19.5 GB/s | ~9 |
+| RTX 4090 (spec 1,008 GB/s) | 1,008 GB/s | ~458 |
+| RTX 5090 (spec 1,790 GB/s) | 1,790 GB/s | ~814 |
+| H100 SXM (spec 3,350 GB/s) | 3,350 GB/s | ~1,523 |
+
+So the 200 tok/s target is reachable on an RTX 4090-class card — but only with
+UD-IQ1_S at 8k context, or on a 32 GB card with Q2. The 960M is ~15× short.
+
 ### WebGPU without a browser (2026-12-21)
 
 `npm install webgpu` gives Dawn node bindings: a real WebGPU implementation
