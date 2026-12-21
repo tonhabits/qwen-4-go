@@ -151,6 +151,37 @@ or a 12 GB cap is hit.
 - The smallest Qwen4 quant is 19.81 GB (UD-IQ1_S), so even the virtual ceiling
   is below the smallest model.
 
+### TTFT path: prefix snapshot cache (2026-12-21)
+
+The runtime keeps a **prefix snapshot store** (`prefixSnapshotStore`, default
+`dm()` → IndexedDB database `webgpu-prefix-snapshots`).
+
+- After a turn it exports the KV cache for the system prefix and saves it
+  (`persistSystemPrefix` → `#M` → `exportPrefixSnapshot` → `save`).
+- On the next request with the same prefix it restores it
+  (`restoreSystemPrefix` → `#L` → `load` → `importPrefixSnapshot`), skipping
+  the prompt prefill.
+
+Two consequences:
+
+1. **TTFT on a repeated prefix is much lower** than the first request — the
+   prefill is skipped. That is the only in-runtime path to a low TTFT.
+2. It **writes to IndexedDB**, and `?nocache` does not disable it (the app
+   never sets `prefixSnapshotStore`, so the default is always active).
+
+To keep a browser profile clean, the store has to be disabled by passing
+`prefixSnapshotStore: null` to `from_pretrained` — the app does not do that
+today.
+
+### Concurrency: one turn at a time (2026-12-21)
+
+`acquireLease()` throws `"The model is already generating; one turn runs at a
+time"`, and `create_session()` throws `"The model holds one session at a time;
+dispose the current one first"`.
+
+So the 2–3 concurrent target needs either several model instances (each with
+its own VRAM) or a queue in front. One instance = one turn.
+
 ### Architecture facts from the GGUF header (2026-12-21)
 
 `scripts/gguf-meta.mjs` reads the GGUF metadata through the mount (16 MB range,
