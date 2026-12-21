@@ -178,52 +178,50 @@ KV cache is f16 (no quantised KV option in the runtime) and is allocated at
 | 131,072 | 2.82 GB |
 | 1,048,576 | **22.0 GB** |
 
-### The PLE table is not in VRAM (2026-12-21)
+### The PLE table: OPFS at load, VRAM at generation (2026-12-21)
 
-The runtime treats `per_layer_token_embd.weight` as a **row table**
-(`rowTables() → [Nn]`, `Nn = "per_layer_token_embd.weight"`): it is kept in the
-browser's origin-private file system (OPFS), not uploaded to the GPU.
+`per_layer_token_embd.weight` is the whole second shard: **10.73 GiB** of the
+25.59 GiB model. The runtime treats it as a **row table** (`rowTables() → [Nn]`).
 
-That tensor is the whole second shard: **10.73 GiB** of the 25.59 GiB model.
+- At load it is streamed into OPFS (`keepTensorLocal` → `em()`), not VRAM.
+- At generation `table()` reloads it: if the adapter has
+  `maxStorageBuffersPerShaderStage >= 10`, it is uploaded into GPU buffers
+  (`Js` → `ei` → `allocateWeightsBuffer`). Otherwise it stays a JS array.
 
-So the real VRAM footprint of UD-Q2_K_XL is **14.86 GiB**, not 25.78 GB.
+The adapters here have 16 storage buffers per stage, so on this machine the
+PLE table **does** end up in VRAM during generation.
 
-| context | VRAM (weights + KV) |
+So the VRAM footprint of UD-Q2_K_XL is **25.59 GiB** (14.86 main + 10.73 PLE):
+
+| context | VRAM (weights + PLE + KV) |
 |---|---|
-| 8,192 | 15.04 GiB |
-| 32,768 | 15.56 GiB |
-| 131,072 | 17.68 GiB |
-| 1,048,576 | 36.86 GiB |
+| 8,192 | 25.77 GiB |
+| 32,768 | 26.29 GiB |
+| 131,072 | 28.41 GiB |
+| 1,048,576 | 47.59 GiB |
 
-What fits now:
+What fits:
 
-- **16 GB card**: Q2 at 8k (15.04 GiB). Not at 128k.
-- **RTX 4090 (24 GB)**: Q2 at 8k and 128k.
-- **RTX 5090 (32 GB)**: Q2 at 128k; 1M needs 36.86 GiB.
-- **1M context**: needs a 40 GB+ card (or two).
+- **16 GB card**: no (25.77 GiB needed at 8k).
+- **24 GB card**: no (25.77 GiB needed at 8k).
+- **32 GB card**: Q2 at 8k and 128k; 1M needs 47.59 GiB.
+- **1M context**: needs a 48 GB+ card.
 
-The PLE table still has to live somewhere: 10.73 GiB on disk (OPFS) or in
-RAM, depending on the host. In Node there is no OPFS, so the runner keeps it
-in memory.
+### VRAM needed per quant (weights + KV)
 
-### VRAM needed per quant (shard 1 only + KV)
-
-Shard 2 is always the 10.73 GiB PLE table (verified for UD-Q2_K_XL and
-UD-Q4_K_XL), so VRAM = shard 1 + KV.
-
-| quant | shard 1 (VRAM) | @8k | @128k | @1M |
+| quant | file GiB | @8k | @128k | @1M |
 |---|---|---|---|---|
-| UD-IQ1_S | 9.08 GiB | 9.3 | 11.9 | 31.1 |
-| UD-Q2_K_XL | 14.86 GiB | 15.0 | 17.7 | 36.9 |
-| UD-Q3_K_XL | 18.03 GiB | 18.2 | 20.8 | 40.0 |
-| UD-IQ4_XS | 19.11 GiB | 19.3 | 21.9 | 41.1 |
-| UD-Q4_K_XL | 23.02 GiB | 23.2 | 25.8 | 45.0 |
-| UD-Q5_K_XL | 29.50 GiB | 29.7 | 32.3 | 51.5 |
-| Q8_0 | 45.14 GiB | 45.3 | 48.0 | 67.1 |
-| BF16 | 94.33 GiB | 94.5 | 97.1 | 116.3 |
+| UD-IQ1_S | 19.81 | 20.0 | 22.6 | 41.8 |
+| UD-Q2_K_XL | 25.78 | 25.8 | 28.4 | 47.6 |
+| UD-Q3_K_XL | 28.76 | 28.8 | 31.4 | 50.6 |
+| UD-IQ4_XS | 29.84 | 29.8 | 32.4 | 51.6 |
+| UD-Q4_K_XL | 33.75 | 33.8 | 36.4 | 55.6 |
+| UD-Q5_K_XL | 40.23 | 40.2 | 42.8 | 62.0 |
+| Q8_0 | 55.87 | 55.9 | 58.5 | 77.7 |
+| BF16 | 105.06 | 105.1 | 107.7 | 126.9 |
 
-So a **16 GB card** runs Q2 at 8k, a **24 GB card** runs Q4 at 8k, and a
-**32 GB card** runs Q5 at 8k. 1M context needs ~37 GiB even at Q2.
+So a **24 GB card** runs UD-IQ1_S at 8k, a **32 GB card** runs Q2 at 8k/128k,
+and 1M context needs ~48 GiB even at Q2.
 
 ### Throughput projection by GPU
 
