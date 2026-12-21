@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>qwen-4-go · VRAM bandwidth probe</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #08090d; color: #e6e8ef; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  header { padding: 16px 22px; border-bottom: 1px solid #1c1f2a; font-family: ui-sans-serif, system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 15px; }
+  .sub { color: #7d8496; font-size: 12px; }
+  main { padding: 18px 22px; display: grid; gap: 14px; max-width: 1100px; }
+  .card { background: #0f1218; border: 1px solid #1c1f2a; border-radius: 10px; padding: 12px 14px; }
+  .k { color: #7d8496; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  button { background: #1a1f2b; color: #e6e8ef; border: 1px solid #2a2f3d; border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>qwen-4-go · VRAM bandwidth probe</h1>
+  <div class="sub">vec4 streaming read+write. Measures GB/s — the real limit for MoE decode.</div>
+</header>
+<main>
+  <div class="card"><div class="k">Result</div><pre id="out">running…</pre></div>
+  <div><button id="run">Run again</button></div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+
+// 64 MB per buffer, vec4 access, several passes
+const FLOATS = 16 * 1024 * 1024;   // 64 MB
+const VEC4 = FLOATS / 4;
+const PASSES = 8;
+
+const shader = `
+struct Params { n: u32, passes: u32 };
+@group(0) @binding(0) var<uniform> p: Params;
+@group(0) @binding(1) var<storage, read> src: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read_write> dst: array<vec4<f32>>;
+
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  if (i >= p.n) { return; }
+  var acc = vec4<f32>(0.0);
+  for (var k: u32 = 0u; k < p.passes; k = k + 1u) {
+    let v = src[(i + k * 7919u) % p.n];
+    acc = acc + v;
+  }
+  dst[i] = acc;
+}`;
+
+async function run() {
+  const out = { floats: FLOATS, passes: PASSES, gbps: null, ms: null, error: null };
+  $("out").textContent = "running…";
+  try {
+    if (!navigator.gpu) throw new Error("navigator.gpu missing");
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    if (!adapter) throw new Error("no adapter");
+    const device = await adapter.requestDevice();
+
+    const module = device.createShaderModule({ code: shader });
+    const pipeline = await device.createComputePipelineAsync({
+      layout: "auto",
+      compute: { module, entryPoint: "main" },
+    });
+
+    const bytes = FLOATS * 4;
+    const src = device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const dst = device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+
+    device.queue.writeBuffer(src, 0, new Float32Array(FLOATS).fill(1.0));
+    device.queue.writeBuffer(params, 0, new Uint32Array([VEC4, PASSES]));
+
+    const bind = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: params } },
+        { binding: 1, resource: { buffer: src } },
+        { binding: 2, resource: { buffer: dst } },
+      ],
+    });
+
+    // warmup
+    {
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bind);
+      pass.dispatchWorkgroups(Math.ceil(VEC4 / 256));
+      pass.end();
+      device.queue.submit([enc.finish()]);
+      await device.queue.onSubmittedWorkDone();
+    }
+
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginComputePass();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bind);
+    pass.dispatchWorkgroups(Math.ceil(VEC4 / 256));
+    pass.end();
+    device.queue.submit([enc.finish()]);
+
+    const t0 = performance.now();
+    await device.queue.onSubmittedWorkDone();
+    const ms = performance.now() - t0;
+
+    // read: PASSES * 64MB, write: 64MB
+    const moved = bytes * (PASSES + 1);
+    out.ms = Number(ms.toFixed(1));
+    out.gbps = Number((moved / (ms / 1000) / 1e9).toFixed(1));
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  }
+
+  $("out").textContent = JSON.stringify(out, null, 2);
+  window.__BANDWIDTH__ = out;
+  try {
+    await fetch("/api/telemetry", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "bandwidth-probe", ...out, at: Date.now() }),
+    });
+  } catch {}
+}
+
+$("run").onclick = run;
+run();
+</script>
+</body>
+</html>

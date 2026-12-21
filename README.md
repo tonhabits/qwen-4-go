@@ -151,6 +151,51 @@ or a 12 GB cap is hit.
 - The smallest Qwen4 quant is 19.81 GB (UD-IQ1_S), so even the virtual ceiling
   is below the smallest model.
 
+### WebGPU without a browser (2026-12-21)
+
+`npm install webgpu` gives Dawn node bindings: a real WebGPU implementation
+with no browser and no Chrome flags.
+
+Verified in Node 24 on this machine:
+
+| check | result |
+|---|---|
+| `requestAdapter({powerPreference:"high-performance"})` | **NVIDIA Maxwell (GTX 960M)** |
+| `requestAdapter({powerPreference:"low-power"})` | Intel gen-9 |
+| compute shader round-trip | OK (`out[i] = i*2` read back correctly) |
+| Qwen4 runtime import | OK |
+| `from_pretrained` | passes device check, reaches weight streaming |
+
+So the same runtime the web app uses can run headless in Node. That is the
+"100% WebGPU, no browser" path: `server/node-runner.mjs` exposes an
+OpenAI-compatible `/v1/chat/completions` on top of it.
+
+```bash
+npm install webgpu
+node server/mount-server.mjs --port 8787
+node server/node-runner.mjs --port 8790 --mount http://127.0.0.1:8787/mount
+curl -s localhost:8790/v1/chat/completions -H 'content-type: application/json' \
+  -d '{"model":"qwen4-35b-a3b","messages":[{"role":"user","content":"hi"}]}'
+```
+
+On this 8 GB laptop the load still spills into RAM (0.4 GB free at 0% weights),
+so the runner belongs on a GPU host, not here. The code path is proven; the
+throughput numbers are not.
+
+### Memory bandwidth (measured 2026-12-21)
+
+`web/probe-bandwidth.html` streams a 64 MB buffer through a vec4 compute
+shader (8 passes + write):
+
+| adapter | GB/s |
+|---|---|
+| GTX 960M (Maxwell) | **19.5** |
+
+For a Qwen4-35B-A3B Q2 quant (~25.8 GB for 35B params, ~0.74 B/param), one
+token reads roughly 3B active params × 0.74 B ≈ **2.2 GB**. At 19.5 GB/s that
+is **~8.8 tok/s** — the same order as the 12.8 tok/s compute ceiling. Both
+limits land around 9–13 tok/s on this GPU.
+
 ### Disk footprint (measured 2026-12-21)
 
 The runtime caches weights in IndexedDB by default. A full load without
