@@ -22,7 +22,8 @@
       "id": "abliterated-sc117",
       "label": "Qwen4-35B-A3B abliterated (SC117 UD)",
       "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
-      "mmproj": "mmproj-F16.gguf",
+      "mmproj": "mmproj-BF16.gguf",
+      "file": "UD-Q2_K_XL/Qwen4-35B-A3B-abliterated-UD-Q2_K_XL-00001-of-00002.gguf",
       "license": "apache-2.0",
       "status": "queued"
     },

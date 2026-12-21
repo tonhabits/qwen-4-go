@@ -71,8 +71,12 @@ which produced "name the GGUF 'file' to load from". `scripts/patch-src.cjs`
 fixes it and adds `?file=` / `?mmproj=` overrides.
 
 ```
-http://127.0.0.1:8787/?src=SC117/Qwen4-35B-A3B-abliterated-UD-GGUF
+http://127.0.0.1:8787/?src=SC117/Qwen4-35B-A3B-abliterated-UD-GGUF&file=UD-Q2_K_XL/Qwen4-35B-A3B-abliterated-UD-Q2_K_XL-00001-of-00002.gguf&mmproj=mmproj-BF16.gguf
 ```
+
+Verified 2026-12-21: with that URL the runtime requested the abliterated shards
+and `mmproj-BF16.gguf` through the mount and started streaming (0.16 / 28.09 GB,
+no console errors). Note SC117 ships `mmproj-BF16.gguf`, not `mmproj-F16.gguf`.
 
 ### What was observed
 
