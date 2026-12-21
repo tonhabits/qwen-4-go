@@ -103,6 +103,33 @@ generation is not.
 No RPM, tok/s, concurrency, or context-window number has been measured yet.
 Anything claimed otherwise would be invented.
 
+### Compute ceiling (measured 2026-12-21)
+
+`web/probe-gflops.html` runs a naive f32 matmul (1024³, 8 iterations) on the
+adapter and reports GFLOPS.
+
+| adapter | GFLOPS (f32 naive) |
+|---|---|
+| Intel gen-9 (this laptop) | **5.35** |
+
+Qwen4-35B-A3B activates ~3B params per token, so one token costs roughly
+2 × 3e9 = 6 GFLOP. At 5.35 GFLOPS the ceiling is **~0.89 tok/s**.
+
+The 200 tok/s target needs ~1200 GFLOPS — a **224×** gap on this adapter. The
+number is a naive-kernel lower bound (no tiling, no f16, no subgroup matrix);
+a tuned kernel would be faster, but not 200× faster on the same silicon.
+
+### VRAM ceiling (measured 2026-12-21)
+
+`web/probe-vram.html` allocates 64 MB storage buffers until the adapter refuses
+or a 12 GB cap is hit.
+
+- Allocated **12.00 GB in 192 buffers**, stopped by the cap, no error.
+- The machine has 7.9 GB RAM total (0.3 GB free after the probe), so the
+  allocation is over-committed virtual memory, not resident VRAM.
+- The smallest Qwen4 quant is 19.81 GB (UD-IQ1_S), so even the virtual ceiling
+  is below the smallest model.
+
 ### Mount throughput (measured 2026-12-21)
 
 `node scripts/bench-mount.mjs` — the cold-load bottleneck:

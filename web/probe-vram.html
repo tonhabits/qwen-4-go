@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>qwen-4-go · VRAM ceiling probe</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #08090d; color: #e6e8ef; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  header { padding: 16px 22px; border-bottom: 1px solid #1c1f2a; font-family: ui-sans-serif, system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 15px; }
+  .sub { color: #7d8496; font-size: 12px; }
+  main { padding: 18px 22px; display: grid; gap: 14px; max-width: 1100px; }
+  .card { background: #0f1218; border: 1px solid #1c1f2a; border-radius: 10px; padding: 12px 14px; }
+  .k { color: #7d8496; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .ok { color: #57d38c; }
+  .bad { color: #ef6b6b; }
+  .warn { color: #e6b450; }
+  button { background: #1a1f2b; color: #e6e8ef; border: 1px solid #2a2f3d; border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>qwen-4-go · VRAM ceiling probe</h1>
+  <div class="sub">Allocates GPU storage buffers until the adapter refuses. Reports how many GB of weights this device can hold.</div>
+</header>
+<main>
+  <div class="card"><div class="k">Progress</div><pre id="progress">idle</pre></div>
+  <div class="card"><div class="k">Result</div><pre id="result">—</pre></div>
+  <div><button id="run">Run VRAM probe</button></div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const CHUNK = 64 * 1024 * 1024;   // 64 MB per buffer
+const CAP = 12 * 1024 * 1024 * 1024; // stop at 12 GB regardless
+
+async function run() {
+  const out = { allocated: 0, buffers: 0, chunkMB: 64, stoppedBy: null, error: null };
+  $("result").textContent = "running…";
+  $("progress").textContent = "";
+
+  try {
+    if (!navigator.gpu) throw new Error("navigator.gpu missing");
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    if (!adapter) throw new Error("no adapter");
+    const device = await adapter.requestDevice();
+
+    let lost = null;
+    device.lost.then((info) => { lost = info; });
+
+    const keep = [];
+    for (;;) {
+      if (out.allocated >= CAP) { out.stoppedBy = "cap"; break; }
+      if (lost) { out.stoppedBy = "device-lost: " + (lost.message || lost.reason); break; }
+      try {
+        const buf = device.createBuffer({
+          size: CHUNK,
+          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        });
+        // Touch it so the allocation is really committed.
+        device.queue.writeBuffer(buf, 0, new Uint8Array(1024));
+        keep.push(buf);
+        out.buffers++;
+        out.allocated += CHUNK;
+        $("progress").textContent = `allocated ${(out.allocated / 1073741824).toFixed(2)} GB in ${out.buffers} buffers`;
+        await device.queue.onSubmittedWorkDone();
+      } catch (e) {
+        out.stoppedBy = "alloc-failed: " + String(e && e.message || e);
+        break;
+      }
+    }
+
+    out.allocatedGB = Number((out.allocated / 1073741824).toFixed(2));
+    // free
+    for (const b of keep) { try { b.destroy(); } catch {} }
+  } catch (e) {
+    out.error = String(e && e.message || e);
+    out.stoppedBy = "error";
+  }
+
+  $("result").textContent = JSON.stringify(out, null, 2);
+  window.__VRAM_PROBE__ = out;
+  try {
+    await fetch("/api/telemetry", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "vram-probe", ...out, at: Date.now() }),
+    });
+  } catch {}
+}
+
+$("run").onclick = run;
+run();
+</script>
+</body>
+</html>
