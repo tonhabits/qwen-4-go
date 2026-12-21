@@ -206,18 +206,24 @@ The PLE table still has to live somewhere: 10.73 GiB on disk (OPFS) or in
 RAM, depending on the host. In Node there is no OPFS, so the runner keeps it
 in memory.
 
-### VRAM needed per quant (weights + KV)
+### VRAM needed per quant (shard 1 only + KV)
 
-| quant | weights | @8k | @128k | @1M |
+Shard 2 is always the 10.73 GiB PLE table (verified for UD-Q2_K_XL and
+UD-Q4_K_XL), so VRAM = shard 1 + KV.
+
+| quant | shard 1 (VRAM) | @8k | @128k | @1M |
 |---|---|---|---|---|
-| UD-IQ1_S | 19.81 GB | 20.0 | 22.6 | 41.8 |
-| UD-Q2_K_XL | 25.78 GB | 26.0 | 28.6 | 47.8 |
-| UD-Q4_K_XL | 33.75 GB | 33.9 | 36.6 | 55.8 |
-| Q8_0 | 55.87 GB | 56.0 | 58.7 | 77.9 |
-| BF16 | 105.06 GB | 105.2 | 107.9 | 127.1 |
+| UD-IQ1_S | 9.08 GiB | 9.3 | 11.9 | 31.1 |
+| UD-Q2_K_XL | 14.86 GiB | 15.0 | 17.7 | 36.9 |
+| UD-Q3_K_XL | 18.03 GiB | 18.2 | 20.8 | 40.0 |
+| UD-IQ4_XS | 19.11 GiB | 19.3 | 21.9 | 41.1 |
+| UD-Q4_K_XL | 23.02 GiB | 23.2 | 25.8 | 45.0 |
+| UD-Q5_K_XL | 29.50 GiB | 29.7 | 32.3 | 51.5 |
+| Q8_0 | 45.14 GiB | 45.3 | 48.0 | 67.1 |
+| BF16 | 94.33 GiB | 94.5 | 97.1 | 116.3 |
 
-(These are file-size figures; for Q2 subtract the 10.73 GiB PLE table, which
-goes to OPFS instead of VRAM — see above.)
+So a **16 GB card** runs Q2 at 8k, a **24 GB card** runs Q4 at 8k, and a
+**32 GB card** runs Q5 at 8k. 1M context needs ~37 GiB even at Q2.
 
 ### Throughput projection by GPU
 
