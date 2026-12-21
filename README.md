@@ -214,7 +214,34 @@ From the brief, unmeasured so far:
 The dashboard shows these as targets and reports whatever the runtime actually
 measures. It does not fill them in.
 
+## REA static analysis (2026-12-21)
+
+`npx -y rea-agents@6.7.0 analyze-javascript-application web --json` ran on the
+patched tree. Evidence id `ev_3751e447d4ff35d7a95b955dd660555e4236d8cff006ceb3f5a555ee806a83c2`.
+
+- 3 JavaScript assets: `Qwen4MoeForConditionalGeneration.js` (2,064,528 B,
+  parse partial), `app.js` (84,698 B, parse partial), `qwen4go.config.js`
+  (973 B, parse complete)
+- 30 endpoint nodes; the only observed network call is `/api/telemetry`
+  (`app.js:764`). The rest are low-confidence `*.get` candidates (query-string
+  reads, tensor names) — static syntax does not prove they execute.
+- 2 unanalyzed inline script bodies: `dashboard.html:61`, `probe.html:34`.
+  Their endpoints are absent from the evidence.
+- No integrity contradictions.
+
+The full record is 60 MB and gitignored (`data/`). `scripts/rea-summary.mjs`
+summarises it without `JSON.parse`.
+
+## CI
+
+`.github/workflows/ci.yml` runs on push: syntax check for every script,
+`catalog.json` validation, and a patch-idempotency check (`git diff --exit-code`
+after re-running the three patch scripts).
+
 ## Credits and licences
+
+See `NOTICE.md`. The upstream runtime's licence is not stated; third-party MIT
+files are kept in `web/licenses/`.
 
 - Qwen4 WebGPU app: `webml-community/Qwen4-WebGPU` (see `web/licenses/`).
 - Qwen4-35B-A3B weights: Apache-2.0, Alibaba Cloud / Qwen team.
