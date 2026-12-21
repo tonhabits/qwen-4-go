@@ -8,6 +8,9 @@ The runtime is the official Qwen4 WebGPU application (from
 `webml-community/Qwen4-WebGPU`), vendored here and patched so its model host is
 a local mount rather than `huggingface.co`.
 
+- [CHANGELOG.md](CHANGELOG.md) — what shipped in v0.1.0 and every measured finding
+- [ROADMAP.md](ROADMAP.md) — milestones M1–M8 with concrete gates
+
 ## What actually works today
 
 Verified on 2026-12-20/21 on Windows (Node 24, Chrome 159, WebGPU):
