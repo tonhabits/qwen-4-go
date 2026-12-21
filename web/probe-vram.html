@@ -33,7 +33,8 @@
 <script type="module">
 const $ = (id) => document.getElementById(id);
 const CHUNK = 64 * 1024 * 1024;   // 64 MB per buffer
-const CAP = 12 * 1024 * 1024 * 1024; // stop at 12 GB regardless
+const q = new URLSearchParams(location.search);
+const CAP = Number(q.get("cap") || 12) * 1024 * 1024 * 1024; // default 12 GB
 
 async function run() {
   const out = { allocated: 0, buffers: 0, chunkMB: 64, stoppedBy: null, error: null };

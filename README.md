@@ -151,6 +151,19 @@ or a 12 GB cap is hit.
 - The smallest Qwen4 quant is 19.81 GB (UD-IQ1_S), so even the virtual ceiling
   is below the smallest model.
 
+### Disk footprint (measured 2026-12-21)
+
+The runtime caches weights in IndexedDB by default. A full load without
+`?nocache` wrote **4.1 GB** into the Chrome profile before being stopped at
+3.5 GB of model progress. With `?nocache` the profile stayed at **0.0 MB**.
+
+Even with `?nocache`, a full load on this 8 GB machine pushed the Windows
+pagefile to **5.3 GB** (23.8 GB allocated) because the weights do not fit in
+RAM. That is disk I/O the browser cannot avoid on a machine this small.
+
+So: `?nocache` keeps the browser profile clean, but a 28 GB model on 8 GB RAM
+still spills to the pagefile. On a machine with enough RAM/VRAM neither happens.
+
 ### Mount throughput (measured 2026-12-21)
 
 `node scripts/bench-mount.mjs` — the cold-load bottleneck:
