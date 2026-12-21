@@ -95,13 +95,31 @@ first bytes `GGUF`.
 
 ### What was not reached
 
-The full 28 GB load did not finish on the test machine. It reached 1% before the
-session closed. The machine is a GTX 960M (4 GB VRAM) with 8 GB RAM — the model
-cannot be resident there regardless of how the weights arrive. The mount path is
-proven; the end-to-end generation is not.
+The full 28 GB load did not finish on the test machine. The machine is a
+GTX 960M (4 GB VRAM) with 8 GB RAM — the model cannot be resident there
+regardless of how the weights arrive. The mount path is proven; the end-to-end
+generation is not.
 
 No RPM, tok/s, concurrency, or context-window number has been measured yet.
 Anything claimed otherwise would be invented.
+
+### Mount throughput (measured 2026-12-21)
+
+`node scripts/bench-mount.mjs` — the cold-load bottleneck:
+
+| streams | chunk | MB/s |
+|---|---|---|
+| 1 | 16 MB | 5.80 |
+| 4 | 8 MB | 5.77 |
+| 8 | 4 MB | 5.42 |
+
+Throughput saturates around 5.5–5.8 MB/s regardless of parallelism, so the
+limit is the link, not the proxy. At that rate a 28.09 GB cold load takes
+about **83 minutes**. Earlier in the day the same link measured 1.8 MB/s
+(~4 hours), so the number moves with the network.
+
+The runtime reads weights in 4 MB ranges; the mount serves them as they are
+asked for. Nothing is written to disk.
 
 ## Run it
 
