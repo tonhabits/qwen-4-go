@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>qwen-4-go · real load probe</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #08090d; color: #e6e8ef; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  header { padding: 16px 22px; border-bottom: 1px solid #1c1f2a; font-family: ui-sans-serif, system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 15px; }
+  .sub { color: #7d8496; font-size: 12px; }
+  main { padding: 18px 22px; display: grid; gap: 14px; max-width: 1100px; }
+  .card { background: #0f1218; border: 1px solid #1c1f2a; border-radius: 10px; padding: 12px 14px; }
+  .k { color: #7d8496; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .ok { color: #57d38c; }
+  .bad { color: #ef6b6b; }
+  .warn { color: #e6b450; }
+  button { background: #1a1f2b; color: #e6e8ef; border: 1px solid #2a2f3d; border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>qwen-4-go · real load probe</h1>
+  <div class="sub">Calls from_pretrained with a real fetch. Lets the runtime do its own device check, then aborts before streaming 28 GB.</div>
+</header>
+<main>
+  <div class="card"><div class="k">Progress</div><pre id="progress">idle</pre></div>
+  <div class="card"><div class="k">Verdict</div><pre id="verdict">—</pre></div>
+  <div class="card"><div class="k">Raw</div><pre id="raw">—</pre></div>
+  <div><button id="run">Run real load probe</button></div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+
+const REPO = "unsloth/Qwen4-35B-A3B-GGUF";
+const FILE = "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf";
+const MMPROJ = "mmproj-F16.gguf";
+
+const out = { startedAt: null, events: [], verdict: null, error: null, stack: null };
+
+function log(msg) {
+  out.events.push({ t: Date.now(), msg });
+  $("progress").textContent = out.events.map(e => e.msg).join("\n");
+}
+
+async function run() {
+  out.startedAt = Date.now();
+  out.events = [];
+  out.verdict = null;
+  out.error = null;
+  $("verdict").textContent = "running…";
+  $("raw").textContent = "—";
+
+  let model = null;
+  const ac = new AbortController();
+
+  try {
+    log("importing runtime…");
+    const mod = await import("./Qwen4MoeForConditionalGeneration.js");
+    const R = mod.Qwen4MoeForConditionalGeneration || mod.default;
+    log("runtime imported: " + (R ? R.name : "missing"));
+
+    log("calling from_pretrained (fetch = globalThis.fetch)…");
+    const p = R.from_pretrained(REPO, {
+      file: FILE,
+      mmproj: MMPROJ,
+      maxLength: 8192,
+      fetch: globalThis.fetch.bind(globalThis),
+      signal: ac.signal,
+      onProgress: (e) => {
+        const line = "[" + (e.status || "?") + "] " + (e.message || "") +
+          (e.kind === "bytes" && e.total ? " " + Math.round((e.loaded / e.total) * 100) + "%" : "");
+        if (out.events[out.events.length - 1]?.msg !== line) log(line);
+      },
+    });
+
+    // Give the runtime time to do its own device check, then stop before
+    // streaming the whole 28 GB.
+    const timer = setTimeout(() => {
+      log("aborting after 25s (device check window)");
+      ac.abort();
+    }, 25000);
+
+    try {
+      model = await p;
+      clearTimeout(timer);
+      log("from_pretrained RESOLVED — adapter accepted, weights loaded");
+      out.verdict = "accepted";
+    } catch (e) {
+      clearTimeout(timer);
+      out.error = String(e && e.message || e);
+      out.stack = String(e && e.stack || "");
+      const passedDeviceCheck = out.events.some((ev) => /Streaming weights/.test(ev.msg));
+      if (passedDeviceCheck && /abort/i.test(out.error)) {
+        log("aborted by probe after device check passed");
+        out.verdict = "passed-device-check";
+      } else {
+        log("from_pretrained REJECTED: " + out.error);
+        out.verdict = "rejected";
+      }
+    }
+  } catch (e) {
+    out.error = String(e && e.message || e);
+    out.stack = String(e && e.stack || "");
+    out.verdict = "error";
+    log("outer error: " + out.error);
+  } finally {
+    try { if (model && model.dispose) await model.dispose(); } catch {}
+  }
+
+  out.elapsedMs = Date.now() - out.startedAt;
+  render();
+  try {
+    await fetch("/api/telemetry", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "real-load-probe", ...out, at: Date.now() }),
+    });
+  } catch {}
+}
+
+function render() {
+  const v = $("verdict");
+  if (out.verdict === "accepted") {
+    v.innerHTML = '<span class="ok">ACCEPTED — from_pretrained resolved on this adapter</span>';
+  } else if (out.verdict === "passed-device-check") {
+    v.innerHTML = '<span class="ok">PASSED DEVICE CHECK</span>\nreached weight streaming; probe aborted on purpose';
+  } else if (out.verdict === "rejected") {
+    v.innerHTML = '<span class="bad">REJECTED</span>\n' + out.error;
+  } else {
+    v.innerHTML = '<span class="warn">' + (out.verdict || "unknown") + '</span>\n' + (out.error || "");
+  }
+  $("raw").textContent = JSON.stringify(out, null, 2);
+  window.__PROBE2__ = out;
+}
+
+$("run").onclick = run;
+run();
+</script>
+</body>
+</html>

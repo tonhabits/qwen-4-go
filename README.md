@@ -10,7 +10,7 @@ a local mount rather than `huggingface.co`.
 
 ## What actually works today
 
-Verified on 2026-12-20 on Windows (Node 24, Chrome with WebGPU):
+Verified on 2026-12-20/21 on Windows (Node 24, Chrome 159, WebGPU):
 
 | Piece | State |
 |---|---|
@@ -20,7 +20,59 @@ Verified on 2026-12-20 on Windows (Node 24, Chrome with WebGPU):
 | Runtime pulls GGUF shards + mmproj through the local mount | done, observed in server log |
 | Launcher: starts server, opens WebGPU browser | done |
 | Telemetry hook + dashboard (`/dashboard.html`) | done |
+| Adapter probe (`/probe.html`) | done |
+| Adapter without `shader-f16`/`subgroups` accepted by the runtime | **verified** — see below |
+| `?src=` override for other repos (abliterated/uncensored) | fixed |
+| Catalog of 4 variants verified through the mount | done |
 | Full 35B generation on this machine | **not reached** — see below |
+
+### Adapter finding (2026-12-21)
+
+The runtime's own device check **accepts** an adapter that lacks
+`shader-f16`, `subgroups`, `subgroup-size-control`,
+`chromium-experimental-subgroup-matrix` and `packed_4x8_integer_dot_product`.
+
+Tested on Intel gen-9 (the integrated GPU in the test laptop):
+
+```
+[init] Requesting WebGPU device
+[init] Reading model headers
+[init] Checking device support
+[weights] Preparing weight upload
+[tokenizer] Loading tokenizer
+[weights] Streaming weights 0%
+```
+
+It reached weight streaming, so no adapter masking is needed for that class of
+GPU. Whether the fallback kernels are fast enough is a separate question and
+has not been measured.
+
+Note: `checkAvailability()` is not a reliable gate — it swallows errors and can
+report `{ok:true}` without touching the network. Use `from_pretrained` (as
+`probe.html` does) for a real verdict.
+
+### Catalog
+
+`catalog.json` lists the base model plus three abliterated/uncensored variants.
+`node scripts/catalog-check.mjs` verifies each one through the mount (HEAD 200,
+Range 206, magic `GGUF`). Last run: 4/4 OK.
+
+| variant | repo | first GGUF | size |
+|---|---|---|---|
+| base | `unsloth/Qwen4-35B-A3B-GGUF` | UD-Q2_K_XL shard 1 | 16.16 GB |
+| abliterated-sc117 | `SC117/Qwen4-35B-A3B-abliterated-UD-GGUF` | UD-Q2_K_XL shard 1 | 16.16 GB |
+| abliterated-huihui | `huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF` | ISTA-DASLab GSQ-RCO Q2_K_XL shard 1 | 14.46 GB |
+| uncensored-open | `OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF` | Q4_K_M | 36.01 GB |
+
+### `?src=` fix
+
+Upstream `app.js` dropped the `file` argument when a repo override was set,
+which produced "name the GGUF 'file' to load from". `scripts/patch-src.cjs`
+fixes it and adds `?file=` / `?mmproj=` overrides.
+
+```
+http://127.0.0.1:8787/?src=SC117/Qwen4-35B-A3B-abliterated-UD-GGUF
+```
 
 ### What was observed
 
@@ -53,16 +105,19 @@ Anything claimed otherwise would be invented.
 node launcher.mjs
 ```
 
-That starts the mount server on `127.0.0.1:8787` and opens the app in a
-WebGPU-capable browser.
+That starts the mount server on `127.0.0.1:8787` (or the next free port) and
+opens the app in a WebGPU-capable browser.
 
 ```bash
+node launcher.mjs --probe          # open the adapter probe instead
 node launcher.mjs --no-open        # server only
 node launcher.mjs --port 8787      # pick a port
 node launcher.mjs --ctx 8192       # context length
 ```
 
 Dashboard: <http://127.0.0.1:8787/dashboard.html>
+Adapter probe: <http://127.0.0.1:8787/probe.html>
+Catalog check: `node scripts/catalog-check.mjs`
 
 ## How the mount works
 

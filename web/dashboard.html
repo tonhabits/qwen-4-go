@@ -26,6 +26,7 @@
   .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid #2a2f3d; font-size: 11px; }
   .pill.ok { border-color: #245c3f; background: #10301f; }
   .pill.bad { border-color: #5c2424; background: #301010; }
+  .pill.warn { border-color: #5c4a24; background: #302510; }
   button { background: #1a1f2b; color: #e6e8ef; border: 1px solid #2a2f3d; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
   button:hover { background: #232a38; }
   code { color: #9fb0d0; }
@@ -41,56 +42,63 @@
 <main>
   <section class="grid" id="targets"></section>
   <section class="card">
+    <div class="k">Adapter verdict</div>
+    <div id="adapter"></div>
+  </section>
+  <section class="card">
     <div class="k">Runs</div>
     <div id="runs"></div>
   </section>
   <section class="card">
-    <div class="k">Model ladder</div>
+    <div class="k">Catalog (verified through the mount)</div>
+    <div id="catalog"></div>
+  </section>
+  <section class="card">
+    <div class="k">Quant ladder</div>
     <div id="ladder"></div>
   </section>
 </main>
 <script>
-// Targets the project is chasing (from the brief).
 const TARGETS = {
-  rpm:   { label: "RPM",           min: 30,  max: 60,  peak: 80 },
-  tps:   { label: "tok/s",         min: 200, max: 300, peak: 350 },
-  conc:  { label: "Concurrent",    min: 2,   max: 3 },
-  io:    { label: "I/O 128k",      min: 128, max: 128 },
-  ctx:   { label: "Context (tok)", min: 1048576, max: 1048576 },
+  rpm:  { label: "RPM",        min: 30,  max: 60,  peak: 80 },
+  tps:  { label: "tok/s",      min: 200, max: 300, peak: 350 },
+  conc: { label: "Concurrent", min: 2,   max: 3 },
+  io:   { label: "I/O 128k",   min: 128, max: 128 },
+  ctx:  { label: "Context",    min: 1048576, max: 1048576 },
 };
 
 function fmt(n, d = 1) {
   if (n === null || n === undefined || Number.isNaN(n)) return "—";
   return Number(n).toFixed(d);
 }
-
 function pill(ok, text) {
   return '<span class="pill ' + (ok ? "ok" : "bad") + '">' + text + "</span>";
 }
+function gb(n) { return (n / 1e9).toFixed(2) + " GB"; }
 
 async function load() {
   let rows = [];
   try {
-    const r = await fetch("/api/telemetry");
-    const j = await r.json();
+    const j = await (await fetch("/api/telemetry")).json();
     rows = j.rows || [];
-  } catch { /* offline */ }
+  } catch {}
 
-  const tps = rows.map(r => r?.timings?.tokens_per_second).filter(v => typeof v === "number" && v > 0);
-  const ttft = rows.map(r => r?.timings?.ttft_ms).filter(v => typeof v === "number" && v > 0);
-  const tokens = rows.map(r => r?.usage?.completion_tokens).filter(v => typeof v === "number");
-  const avgTps = tps.length ? tps.reduce((a, b) => a + b, 0) / tps.length : null;
-  const maxTps = tps.length ? Math.max(...tps) : null;
-  const avgTtft = ttft.length ? ttft.reduce((a, b) => a + b, 0) / ttft.length : null;
+  const gens = rows.filter(r => r && r.usage && r.timings);
+  const probes = rows.filter(r => r && r.kind === "probe");
+  const realProbes = rows.filter(r => r && r.kind === "real-load-probe");
+
+  const tps = gens.map(r => r?.timings?.tokens_per_second).filter(v => typeof v === "number" && v > 0);
+  const ttft = gens.map(r => r?.timings?.ttft_ms).filter(v => typeof v === "number" && v > 0);
+  const tokens = gens.map(r => r?.usage?.completion_tokens).filter(v => typeof v === "number");
+  const avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 
   const cards = [
-    { k: "Runs recorded", v: rows.length, t: "generations measured" },
-    { k: "tok/s avg", v: fmt(avgTps), t: "target 200–300, peak 350", ok: avgTps !== null ? avgTps >= 200 : null },
-    { k: "tok/s peak", v: fmt(maxTps), t: "best single run", ok: maxTps !== null ? maxTps >= 350 : null },
-    { k: "TTFT ms avg", v: fmt(avgTtft, 0), t: "time to first token" },
+    { k: "Runs recorded", v: gens.length, t: "generations measured" },
+    { k: "tok/s avg", v: fmt(avg(tps)), t: "target 200–300, peak 350", ok: tps.length ? avg(tps) >= 200 : null },
+    { k: "tok/s peak", v: fmt(tps.length ? Math.max(...tps) : null), t: "best single run", ok: tps.length ? Math.max(...tps) >= 350 : null },
+    { k: "TTFT ms avg", v: fmt(avg(ttft), 0), t: "target 150–300 ms", ok: ttft.length ? avg(ttft) <= 300 : null },
     { k: "Tokens out", v: tokens.length ? tokens.reduce((a, b) => a + b, 0) : 0, t: "completion tokens" },
   ];
-
   document.getElementById("targets").innerHTML = cards.map(c => `
     <div class="card">
       <div class="k">${c.k}</div>
@@ -98,38 +106,58 @@ async function load() {
       <div class="t">${c.t}</div>
     </div>`).join("");
 
-  const recent = rows.slice(-25).reverse();
+  // Adapter verdict from the real load probe
+  const lastReal = realProbes[realProbes.length - 1];
+  const lastProbe = probes[probes.length - 1];
+  let adapterHtml = '<div class="t">No probe recorded yet. Open <code>/probe.html</code>.</div>';
+  if (lastProbe) {
+    const a = lastProbe.adapter || {};
+    const missing = (a.missing || []).length ? '<span class="bad">' + a.missing.join(", ") + "</span>" : '<span class="ok">none</span>';
+    adapterHtml = `
+      <table><tbody>
+        <tr><th>adapter</th><td>${a.vendor || "?"} ${a.architecture || ""}</td></tr>
+        <tr><th>features missing</th><td>${missing}</td></tr>
+        <tr><th>device check</th><td>${lastReal && lastReal.events ? (lastReal.events.some(e => /Streaming weights/.test(e.msg)) ? '<span class="ok">passed — reached weight streaming</span>' : "not reached") : "—"}</td></tr>
+        <tr><th>probe outcome</th><td>${lastReal ? (lastReal.verdict === "accepted" ? '<span class="ok">loaded</span>' : /abort/i.test(lastReal.error || "") ? '<span class="warn">aborted by probe</span> (device check already passed)' : lastReal.verdict === "rejected" ? '<span class="bad">rejected</span> ' + (lastReal.error || "") : lastReal.verdict) : "—"}</td></tr>
+      </tbody></table>`;
+  }
+  document.getElementById("adapter").innerHTML = adapterHtml;
+
+  // Runs
+  const recent = gens.slice(-25).reverse();
   document.getElementById("runs").innerHTML = recent.length === 0
     ? '<div class="t">No generations recorded yet. Load the model and send a prompt.</div>'
-    : `<table><thead><tr>
-        <th>time</th><th>quant</th><th>tok/s</th><th>ttft ms</th><th>out tok</th><th>finish</th>
-      </tr></thead><tbody>` + recent.map(r => `
-        <tr>
-          <td>${new Date(r.at || r.received_at).toLocaleTimeString()}</td>
-          <td>${r.quant || "—"}</td>
-          <td>${fmt(r?.timings?.tokens_per_second)}</td>
-          <td>${fmt(r?.timings?.ttft_ms, 0)}</td>
-          <td>${r?.usage?.completion_tokens ?? "—"}</td>
-          <td>${r.finish_reason || "—"}</td>
-        </tr>`).join("") + "</tbody></table>";
+    : `<table><thead><tr><th>time</th><th>quant</th><th>tok/s</th><th>ttft ms</th><th>out tok</th><th>finish</th></tr></thead><tbody>` +
+      recent.map(r => `<tr><td>${new Date(r.at || r.received_at).toLocaleTimeString()}</td><td>${r.quant || "—"}</td><td>${fmt(r?.timings?.tokens_per_second)}</td><td>${fmt(r?.timings?.ttft_ms, 0)}</td><td>${r?.usage?.completion_tokens ?? "—"}</td><td>${r.finish_reason || "—"}</td></tr>`).join("") +
+      "</tbody></table>";
 
+  // Catalog
+  let cat = null;
+  try { cat = await (await fetch("/data/catalog-check.json")).json(); } catch {}
+  document.getElementById("catalog").innerHTML = cat
+    ? `<table><thead><tr><th>variant</th><th>repo</th><th>gguf</th><th>size</th><th>mount</th></tr></thead><tbody>` +
+      cat.results.map(r => `<tr>
+        <td>${r.id}</td>
+        <td><code>${r.repo}</code></td>
+        <td><code>${(r.files && r.files.gguf) || "—"}</code></td>
+        <td>${r.files && r.files.ggufHead ? gb(r.files.ggufHead.size) : "—"}</td>
+        <td>${pill(!!r.ok, r.ok ? "206 GGUF" : "fail")}</td>
+      </tr>`).join("") + "</tbody></table>"
+    : '<div class="t">No catalog check yet. Run <code>node scripts/catalog-check.mjs</code>.</div>';
+
+  // Ladder
   document.getElementById("ladder").innerHTML = `
     <table><thead><tr><th>stage</th><th>quant</th><th>status</th></tr></thead><tbody>
       <tr><td>1</td><td>UD-Q2_K_XL (~28 GB)</td><td>${pill(true, "in test")}</td></tr>
       <tr><td>2</td><td>UD-Q3_K_XL / UD-Q4_K_XL</td><td>${pill(false, "queued")}</td></tr>
       <tr><td>3</td><td>UD-Q5_K_XL / UD-Q6_K_XL</td><td>${pill(false, "queued")}</td></tr>
-      <tr><td>4</td><td>Q8_0 / BF16 (fp8 / fp16 class)</td><td>${pill(false, "queued")}</td></tr>
+      <tr><td>4</td><td>UD-Q8_K_XL / Q8_0 (fp8 class)</td><td>${pill(false, "queued")}</td></tr>
+      <tr><td>5</td><td>BF16 (fp16 class)</td><td>${pill(false, "queued")}</td></tr>
     </tbody></table>`;
 }
 
 document.getElementById("refresh").onclick = load;
-// Live: the app dispatches qwen4go:usage; forward it to the server.
-window.addEventListener("qwen4go:usage", async (e) => {
-  try {
-    await fetch("/api/telemetry", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(e.detail) });
-  } catch { /* ignore */ }
-  load();
-});
+window.addEventListener("qwen4go:usage", load);
 load();
 setInterval(load, 5000);
 </script>

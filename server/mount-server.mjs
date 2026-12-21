@@ -217,6 +217,20 @@ const server = http.createServer(async (req, res) => {
       return await proxyMount(req, res, p.slice("/mount".length));
     }
 
+    if (p.startsWith("/data/")) {
+      const file = path.join(ROOT, "data", path.basename(p));
+      try {
+        const buf = await fsp.readFile(file);
+        cors(res);
+        res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+        return res.end(buf);
+      } catch {
+        cors(res);
+        res.writeHead(404, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: "not found" }));
+      }
+    }
+
     if (p === "/" || p === "") {
       return await serveStatic(req, res, "index.html");
     }

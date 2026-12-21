@@ -1,0 +1,56 @@
+{
+  "note": "qwen-4-go model catalog. Every entry is a repo + GGUF file the runtime can mount. Sizes are checked by scripts/catalog-check.mjs against the mount (HEAD + content-length).",
+  "base": {
+    "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+    "mmproj": "mmproj-F16.gguf",
+    "quant": "UD-Q2_K_XL",
+    "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+    "shard2": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
+    "license": "apache-2.0",
+    "status": "in-test"
+  },
+  "variants": [
+    {
+      "id": "base",
+      "label": "Qwen4-35B-A3B (base)",
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "mmproj": "mmproj-F16.gguf",
+      "license": "apache-2.0",
+      "status": "in-test"
+    },
+    {
+      "id": "abliterated-sc117",
+      "label": "Qwen4-35B-A3B abliterated (SC117 UD)",
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
+      "mmproj": "mmproj-F16.gguf",
+      "license": "apache-2.0",
+      "status": "queued"
+    },
+    {
+      "id": "abliterated-huihui",
+      "label": "Qwen4-35B-A3B abliterated (huihui-ai)",
+      "repo": "huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF",
+      "mmproj": "mmproj-F16.gguf",
+      "license": "apache-2.0",
+      "status": "queued"
+    },
+    {
+      "id": "uncensored-open",
+      "label": "Qwen4-35B-A3B uncensored (OpenUncensored)",
+      "repo": "OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF",
+      "mmproj": "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf",
+      "license": "apache-2.0",
+      "status": "queued"
+    }
+  ],
+  "ladder": [
+    { "quant": "UD-Q2_K_XL", "stage": 1, "status": "in-test", "note": "runtime default, ~28 GB with mmproj" },
+    { "quant": "UD-Q3_K_XL", "stage": 2, "status": "queued" },
+    { "quant": "UD-Q4_K_XL", "stage": 2, "status": "queued" },
+    { "quant": "UD-Q5_K_XL", "stage": 3, "status": "queued" },
+    { "quant": "UD-Q6_K_XL", "stage": 3, "status": "queued" },
+    { "quant": "UD-Q8_K_XL", "stage": 4, "status": "queued" },
+    { "quant": "Q8_0", "stage": 4, "status": "queued", "note": "fp8 class" },
+    { "quant": "BF16", "stage": 5, "status": "queued", "note": "fp16 class" }
+  ]
+}
