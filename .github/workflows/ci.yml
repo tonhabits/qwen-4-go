@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Syntax check (server, launcher, scripts)
+        run: |
+          node --check server/mount-server.mjs
+          node --check launcher.mjs
+          node --check scripts/patch-runtime.cjs
+          node --check scripts/patch-telemetry.cjs
+          node --check scripts/patch-src.cjs
+          node --check scripts/catalog-check.mjs
+          node --check scripts/bench-mount.mjs
+          node --check scripts/rea-summary.mjs
+      - name: Validate catalog.json
+        run: node -e "const c=require('./catalog.json'); if(!c.variants||!c.ladder) process.exit(1); console.log('variants',c.variants.length,'ladder',c.ladder.length)"
+      - name: Patches are idempotent
+        run: |
+          node scripts/patch-runtime.cjs
+          node scripts/patch-telemetry.cjs
+          node scripts/patch-src.cjs
+          git diff --exit-code
