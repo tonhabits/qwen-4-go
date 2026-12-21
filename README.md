@@ -178,6 +178,34 @@ KV cache is f16 (no quantised KV option in the runtime) and is allocated at
 | 131,072 | 2.82 GB |
 | 1,048,576 | **22.0 GB** |
 
+### The PLE table is not in VRAM (2026-12-21)
+
+The runtime treats `per_layer_token_embd.weight` as a **row table**
+(`rowTables() → [Nn]`, `Nn = "per_layer_token_embd.weight"`): it is kept in the
+browser's origin-private file system (OPFS), not uploaded to the GPU.
+
+That tensor is the whole second shard: **10.73 GiB** of the 25.59 GiB model.
+
+So the real VRAM footprint of UD-Q2_K_XL is **14.86 GiB**, not 25.78 GB.
+
+| context | VRAM (weights + KV) |
+|---|---|
+| 8,192 | 15.04 GiB |
+| 32,768 | 15.56 GiB |
+| 131,072 | 17.68 GiB |
+| 1,048,576 | 36.86 GiB |
+
+What fits now:
+
+- **16 GB card**: Q2 at 8k (15.04 GiB). Not at 128k.
+- **RTX 4090 (24 GB)**: Q2 at 8k and 128k.
+- **RTX 5090 (32 GB)**: Q2 at 128k; 1M needs 36.86 GiB.
+- **1M context**: needs a 40 GB+ card (or two).
+
+The PLE table still has to live somewhere: 10.73 GiB on disk (OPFS) or in
+RAM, depending on the host. In Node there is no OPFS, so the runner keeps it
+in memory.
+
 ### VRAM needed per quant (weights + KV)
 
 | quant | weights | @8k | @128k | @1M |
@@ -188,11 +216,8 @@ KV cache is f16 (no quantised KV option in the runtime) and is allocated at
 | Q8_0 | 55.87 GB | 56.0 | 58.7 | 77.9 |
 | BF16 | 105.06 GB | 105.2 | 107.9 | 127.1 |
 
-What fits:
-
-- **RTX 4090 (24 GB)**: UD-IQ1_S only, at 8k.
-- **RTX 5090 (32 GB)**: UD-Q2_K_XL at 8k and 128k; not at 1M (47.8 GB).
-- **1M context** needs ~48 GB for Q2 — a 48 GB+ card or two cards.
+(These are file-size figures; for Q2 subtract the 10.73 GiB PLE table, which
+goes to OPFS instead of VRAM — see above.)
 
 ### Throughput projection by GPU
 
