@@ -466,7 +466,9 @@ after re-running the three patch scripts).
 
 ## Credits and licences
 
-See `NOTICE.md`. The upstream runtime's licence is not stated; third-party MIT
+This repository's own code and documentation: Apache-2.0 — see `LICENSE`.
+Vendored and third-party components remain under their own terms; see `NOTICE.md`.
+The upstream runtime's licence is not stated; third-party MIT
 files are kept in `web/licenses/`.
 
 - Qwen4 WebGPU app: `webml-community/Qwen4-WebGPU` (see `web/licenses/`).
